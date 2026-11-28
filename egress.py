@@ -45,6 +45,17 @@ class EgressWatcher:
         v = int(b["lte_bps"] if label == "LTE" else b["wifi_bps"])
         return max(100_000, v)          # the agent rejects anything below 100 kbit/s
 
+    def wanted_output(self, label):
+        """The agent's videoOutput for this link. {} means full size."""
+        v = self.c.get("lte_video", {})
+        if label != "LTE" or not v.get("enabled"):
+            return {}
+        out = {"width": int(v["width"]), "height": int(v["height"]), "fps": int(v["fps"]),
+               "bitrateBps": self.wanted_bps(label), "keyframeMs": int(v["keyframe_ms"])}
+        if v.get("mute_audio"):
+            out["muteAudio"] = True
+        return out
+
     def apply_bitrate(self, label):
         """Write the bitrate for this link into the agent's config.
         Returns True if it changed, False if nothing needed doing, None if it failed."""
@@ -55,12 +66,21 @@ class EgressWatcher:
         try:
             with urllib.request.urlopen(url, timeout=5) as r:
                 conf = json.load(r)
-            if conf.get("h264BitrateBps") == want and conf.get("webrtcMaxBitrateBps") == want:
+            output = self.wanted_output(label)
+            # The agent rejects start or min above max, so they have to move with it.
+            start, low = min(800_000, want), min(150_000, want)
+            if (conf.get("h264BitrateBps") == want and conf.get("webrtcMaxBitrateBps") == want
+                    and (conf.get("videoOutput") or {}) == output
+                    and (conf.get("webrtcStartBitrateBps") or 0) <= want
+                    and (conf.get("webrtcMinBitrateBps") or 0) <= want):
                 self.bitrate_bps = want
                 return False
             conf.pop("_revision", None)
             conf["h264BitrateBps"] = want
             conf["webrtcMaxBitrateBps"] = want
+            conf["webrtcStartBitrateBps"] = start
+            conf["webrtcMinBitrateBps"] = low
+            conf["videoOutput"] = output
             req = urllib.request.Request(
                 url, data=json.dumps(conf).encode(), method="PUT",
                 headers={"Content-Type": "application/json"})

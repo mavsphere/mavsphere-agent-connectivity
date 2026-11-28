@@ -103,10 +103,14 @@ OLED at the same time (same port).
 **Video bitrate per link.** When the active link changes (and once when the controller first sees a link), the
 service also writes the video bitrate for that link into the agent's config through the agent's own API
 (`127.0.0.1:8090`) and restarts the agent so it takes effect: `agent.bitrate.wifi_bps` (default 5000000) on WiFi,
-`agent.bitrate.lte_bps` (default 150000) on LTE. Only `h264BitrateBps` and `webrtcMaxBitrateBps` are changed; the
-pairing token is untouched. The agent rejects values below 100000, so that is the floor. Set
+`agent.bitrate.lte_bps` (default 150000) on LTE. It sets `h264BitrateBps`, the three WebRTC bitrates (start and
+minimum are capped so they never exceed the maximum) and `videoOutput`; the pairing token is untouched. The agent rejects values below 100000, so that is the floor. Set
 `agent.bitrate.enabled` to false to manage the bitrate by hand. A bitrate edited by hand in the agent UI is kept
 until the next link change.
+- **Smaller picture on LTE (off by default):** set `agent.lte_video.enabled` to true. On LTE the agent then keeps
+  the camera's capture mode but encodes at up to 320x240, 15 fps, with a keyframe every 2 s and no audio, at
+  `lte_bps` (this reaches VP8 too). On WiFi the picture is unchanged. It needs an agent with `videoOutput` support;
+  older agents ignore it. A camera that sends H.264 straight through is not scaled.
 - **Agent page hint:** the agent's settings page shows the active link and the recommended LTE bitrate, with
   buttons that fill in the H.264 and WebRTC max fields. It reads `http://127.0.0.1:8091/api/lte-hint`, which the Pi
   itself can read without a login.
@@ -121,10 +125,11 @@ until the next link change.
   LTE is up). It limits upload to `share` (85%) of the measured upload speed so the queue stays in the Pi, not in
   the modem/carrier buffer. That keeps live video latency low and lets WebRTC's own rate control work properly.
   Needs the `sch_cake` kernel module (the installer checks; `linux-modules-extra-raspi`). Shapes upload only.
-- **Upload measurement:** a ~3 MB upload through the LTE interface to `lte.speedtest.url` when LTE becomes the
-  active link, then every `retest_minutes` (30) while it stays active, plus on request. It is skipped while the link
-  is already sending more than `busy_kbit` (a stream is running), capped at `daily_mb_cap` (60 MB/day) for automatic
-  tests, and an improvement is only half-trusted while a drop is taken in full. The last result is saved, so a
+- **Upload measurement:** a ~3 MB upload through the LTE interface to `lte.speedtest.url`, on request. A test
+  lifts the shaper and fills the uplink, so none starts by itself on LTE unless you set
+  `lte.speedtest.auto_on_lte` to true. Then it runs when LTE becomes the active link and every `retest_minutes` (30),
+  is skipped while the link is already sending more than `busy_kbit`, and is capped at `daily_mb_cap` (60 MB/day).
+  A stream that starts during a test is still disturbed. In both cases an improvement is only half-trusted while a drop is taken in full. The last result is saved, so a
   reboot starts from it; before any measurement `fallback_kbit` (2000) is used. A failed test keeps the old value.
   Run `sudo mavsphere-conn speedtest` while on WiFi (LTE idle) to pre-measure; it uses about 3 MB of LTE data.
 - **For the agent:** state.json has `link_mode` and `lte` (`upload_kbps`, `shaping`, `recommended_video_kbps` =

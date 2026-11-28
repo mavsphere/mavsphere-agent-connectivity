@@ -42,12 +42,13 @@ DEFAULTS = {
         },
         "speedtest": {
             "enabled": True,
+            "auto_on_lte": False,  # True: also test by itself while LTE is the active link
             "url": "https://speed.cloudflare.com/__up",
             "bytes": 3000000,      # data used per test (upload)
             "max_seconds": 25,
             "retest_minutes": 30,  # while LTE is the active link
             "daily_mb_cap": 60,    # stop automatic tests after this much test upload per day
-            "busy_kbit": 400,      # skip automatic tests while the link is already sending this much (a stream)
+            "busy_kbit": 60,       # skip automatic tests while the link is already sending this much (a stream)
         },
         "video_share": 0.25,       # recommended_video_kbps = measured upload x this
         "modem_at_port": "/dev/ttyUSB2",   # EC25 AT port, for signal strength ("" to disable)
@@ -102,6 +103,16 @@ DEFAULTS = {
             "wifi_bps": 5000000,
             "lte_bps": 150000,
             "api": "http://127.0.0.1:8090",
+        },
+        # Smaller picture on LTE, using lte_bps above. Needs bitrate.enabled and an agent that
+        # supports videoOutput. width x height is a bounding box: the camera's shape is kept.
+        "lte_video": {
+            "enabled": False,
+            "width": 320,
+            "height": 240,
+            "fps": 15,
+            "keyframe_ms": 2000,
+            "mute_audio": True,
         },
     },
     # 1.8" ST7735S SPI colour TFT: connectivity + flight-controller status on one screen.

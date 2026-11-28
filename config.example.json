@@ -34,12 +34,13 @@
     },
     "speedtest": {
       "enabled": true,
+      "auto_on_lte": false,
       "url": "https://speed.cloudflare.com/__up",
       "bytes": 3000000,
       "max_seconds": 25,
       "retest_minutes": 30,
       "daily_mb_cap": 60,
-      "busy_kbit": 400
+      "busy_kbit": 60
     },
     "video_share": 0.25,
     "modem_at_port": "/dev/ttyUSB2",
@@ -84,6 +85,14 @@
       "wifi_bps": 5000000,
       "lte_bps": 150000,
       "api": "http://127.0.0.1:8090"
+    },
+    "lte_video": {
+      "enabled": false,
+      "width": 320,
+      "height": 240,
+      "fps": 15,
+      "keyframe_ms": 2000,
+      "mute_audio": true
     }
   },
   "tft": {
