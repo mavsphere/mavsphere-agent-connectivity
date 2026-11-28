@@ -1,7 +1,37 @@
 # MavSphere connectivity controller (optional add-on)
 
-Keeps the Pi reachable and shows link status and flight-controller status on a 1.8" colour TFT. The MavSphere
-agent does not depend on it; run your own controller instead if you prefer.
+An add-on for a Raspberry Pi running the [MavSphere MAV agent](https://github.com/mavsphere/mavsphere-mav-agent).
+It manages WiFi / LTE fallback, provides a setup hotspot and web page, shapes the LTE uplink, and shows link and
+flight-controller status on small displays. The agent does not depend on it; run your own controller instead if
+you prefer.
+
+> **Safety notice:** this add-on is not a safety system. Link changes drop and restart the agent's connection,
+> and by default it restarts the agent. Keep local override and flight-controller failsafes configured.
+
+## Requirements
+- Raspberry Pi (developed for a Pi 4B) with Ubuntu, using NetworkManager
+- The MavSphere agent installed with `setup_mav_agent.sh`
+- Optional: USB LTE modem (e.g. Quectel EC25), ST7735S TFT, SSD1306 / SSD1309 OLED, push button
+
+## Install
+
+```bash
+git clone https://github.com/mikeautomates/mavsphere-agent-connectivity.git
+cd mavsphere-agent-connectivity
+sudo bash install.sh
+```
+
+Reboot if SPI was only just enabled. Then change the default hotspot password (see
+[Security](#security)).
+
+To update: `git pull`, then `sudo bash install.sh` again. Your
+`/etc/mavsphere-connectivity/config.json` is not overwritten.
+
+## Security
+- **Change `hotspot.password`.** The default is published in this repository. Anyone who knows it and is in range
+  can join the hotspot and reach the agent's config page (port 8090, no login).
+- The web page on port 8091 is plain HTTP. Use it only on networks you trust.
+- Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
 ## Parts
 - `controller.py` – detects WiFi / Ethernet / LTE, works out which link real
@@ -71,16 +101,16 @@ service also writes the video bitrate for that link into the agent's config thro
 pairing token is untouched. The agent rejects values below 100000, so that is the floor. Set
 `agent.bitrate.enabled` to false to manage the bitrate by hand. A bitrate edited by hand in the agent UI is kept
 until the next link change.
-- **Agent page hint:** `agent-lte-hint.patch` (in this package; apply it in the agent repo with `git apply`, then rebuild the image) adds a small panel to the agent's settings page showing
-  the active link and the recommended LTE bitrate, with buttons that fill in the H.264 and WebRTC max fields.
-  It reads `http://127.0.0.1:8091/api/lte-hint`, which the Pi itself can read without a login.
+- **Agent page hint:** the agent's settings page shows the active link and the recommended LTE bitrate, with
+  buttons that fill in the H.264 and WebRTC max fields. It reads `http://127.0.0.1:8091/api/lte-hint`, which the Pi
+  itself can read without a login.
 
 ## Link choice, LTE speed test and CAKE shaping
 `mavsphere-conn status | mode auto|wifi|lte | speedtest` (mode and speedtest need sudo).
 - **auto** (default): WiFi preferred, LTE is the fallback. **lte**: LTE carries traffic even when WiFi is up
   (testing, or poor WiFi). **wifi**: LTE gets no default route and can never carry traffic. The mode survives
   reboots. It works by setting NetworkManager route metrics, so existing connections are never dropped.
-  A future physical switch only needs to write the same mode file.
+  The push button and web page change the same setting.
 - **CAKE** is installed on the LTE interface while LTE is the active link (`lte.shaping.when`: `"up"` = whenever
   LTE is up). It limits upload to `share` (85%) of the measured upload speed so the queue stays in the Pi, not in
   the modem/carrier buffer. That keeps live video latency low and lets WebRTC's own rate control work properly.
@@ -92,15 +122,11 @@ until the next link change.
   reboot starts from it; before any measurement `fallback_kbit` (2000) is used. A failed test keeps the old value.
   Run `sudo mavsphere-conn speedtest` while on WiFi (LTE idle) to pre-measure; it uses about 3 MB of LTE data.
 - **For the agent:** state.json has `link_mode` and `lte` (`upload_kbps`, `shaping`, `recommended_video_kbps` =
-  25% of upload). The agent can read it, and when `egress.label` is `LTE` cap its video bitrate (e.g. WebRTC max)
-  to `recommended_video_kbps`. Until then set the agent's max bitrate for LTE by hand.
-
-## Install
-`sudo bash install.sh` then reboot if SPI was just enabled. 
+  25% of upload).
 
 ## Setup hotspot and WiFi page
-No WiFi connection for `grace_seconds` (150) -> hotspot `<hostname>-setup` with a
-random password. The TFT alternates between normal status and the SSID /
+No WiFi connection for `grace_seconds` (150) -> hotspot `<hostname>-setup`, using
+`hotspot.password` (see [Hotspot password](#hotspot-password)). The TFT alternates between normal status and the SSID /
 password / address. Join it on your phone: most phones open the setup page by
 themselves (otherwise browse to `http://10.42.0.1`). Pick your home network,
 enter its password, press Connect.
@@ -113,13 +139,13 @@ enter its password, press Connect.
 - The page is bound to the hotspot address only, never your home network.
 - The network list comes from a scan taken just before the hotspot starts (one
   radio cannot scan while acting as an access point); you can also type a name.
-- Anyone who can read the screen can join, so this relies on physical access.
+- Anyone who knows the password or can read the screen can join (see Security).
 - Joined networks are saved as NetworkManager profiles named `mavsphere-<ssid>`.
 
 ## Flight-controller OLED (legacy, optional)
 Shows mode, ARMED / DISARM, GPS fix + satellites, battery, and the latest FC
 messages. It listens on MAVProxy's spare output `udp:127.0.0.1:14601` (set up by
-the agent's `setup_pi.sh`), so it works without the agent and sends nothing to
+the agent's `setup_mav_agent.sh`), so it works without the agent and sends nothing to
 the FC. Enable it in `/etc/mavsphere-connectivity/config.json`
 (`"fc_display": {"enabled": true, ...}`) then
 `sudo systemctl restart mavsphere-fc-oled`.
@@ -129,7 +155,7 @@ the FC. Enable it in `/etc/mavsphere-connectivity/config.json`
   on screen for `alert_hold_seconds` (60) at the bottom; info fills the rest.
 - `NO FC LINK` means no vehicle heartbeat for `link_timeout_seconds` (5):
   check `systemctl status mavproxy` and that MAVProxy has the spare output.
-- The agent should connect to MAVProxy (`udpclient:127.0.0.1:14600`), not open
+- The agent should listen for MAVProxy (`udp:0.0.0.0:14600`), not open
   the serial port itself, or the two will fight over the port.
 - Understands ArduPilot Plane, Copter, Rover and Sub mode names; other modes
   show as `MODE <n>`.
@@ -174,9 +200,15 @@ only in `hotspot.json` (mode 0600).
 - `sudo i2cdetect -y 1` should show `3c`.
 - `journalctl -u mavsphere-connectivity` shows `[hotspot]`, `[portal]` and `[join]` lines.
 
-## Fixed hotspot password
+## Hotspot password
 
-The setup hotspot (`<hostname>-setup`) uses the fixed password `hotspot.password` (default `mav12345`; change it in
+The setup hotspot (`<hostname>-setup`) uses the password in `hotspot.password` (default `mav12345`; change it in
 `/etc/mavsphere-connectivity/config.json`, 8 to 63 characters, then restart the service). Set it to an empty string
 for a new random password each time the hotspot starts, shown on the TFT. Anyone who knows it can join the hotspot and reach the agent's config page
 (port 8090, no login), so pick something not easily guessed.
+
+## Contributing
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Licence
+MIT. See [LICENSE.txt](LICENSE.txt).

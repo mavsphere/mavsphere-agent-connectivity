@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  check:
+    name: Syntax & secret check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compile Python
+        run: python3 -m py_compile *.py
+
+      - name: Check shell scripts
+        run: bash -n install.sh
+
+      - name: Check example config
+        run: python3 -m json.tool config.example.json > /dev/null
+
+      - name: Scan for likely secrets
+        run: |
+          if git grep -nIE 'rtsp://[^/[:space:]]*:[^/[:space:]]*@|AKIA[0-9A-Z]{16}|-----BEGIN (RSA|EC|OPENSSH|DSA) PRIVATE KEY-----|mav_[A-Za-z0-9_-]{40,}' -- . ; then
+            echo "Potential secret-like pattern found above — remove it before merging."
+            exit 1
+          fi

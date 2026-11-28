@@ -1,2 +1,6 @@
 __pycache__/
 *.pyc
+config.json
+ui_password
+hotspot.json
+*.bak
