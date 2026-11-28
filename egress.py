@@ -2,8 +2,10 @@
 
 Connections opened over the old link are dead after a switch (their source address is gone),
 and waiting for them to time out can take minutes. A restart reconnects straight away.
-Nothing happens at startup, when the link drops and the same one returns, or more often than
-min_interval_seconds.
+No restart happens when the link drops and the same one returns, and restarts for link changes are
+at least min_interval_seconds apart: a change that arrives sooner is delayed, not dropped. At startup
+the agent is restarted only if its video bitrate is wrong. A bitrate update that fails (for example
+because the agent is still starting) is retried until it succeeds.
 """
 import json
 import threading
@@ -11,6 +13,9 @@ import time
 import urllib.request
 
 from conn_common import run_rc
+
+
+RETRY_SECONDS = 15              # between attempts when the agent's API did not answer
 
 
 def log(msg):
@@ -28,6 +33,9 @@ class EgressWatcher:
         self.last_reason = ""
         self.thread = None
         self.bitrate_bps = None     # what we last wrote into the agent's config
+        self.pending = None         # link label whose bitrate still has to be written
+        self.last_try = 0.0
+        self.deferred = None        # link change already logged as delayed
 
     # ---- per-link video bitrate -------------------------------------
     def wanted_bps(self, label):
@@ -38,7 +46,8 @@ class EgressWatcher:
         return max(100_000, v)          # the agent rejects anything below 100 kbit/s
 
     def apply_bitrate(self, label):
-        """Write the bitrate for this link into the agent's config. Returns True if it changed."""
+        """Write the bitrate for this link into the agent's config.
+        Returns True if it changed, False if nothing needed doing, None if it failed."""
         want = self.wanted_bps(label)
         if want is None:
             return False
@@ -59,7 +68,7 @@ class EgressWatcher:
                 pass
         except Exception as e:
             log(f"[agent] could not set video bitrate for {label}: {e}")
-            return False
+            return None
         self.bitrate_bps = want
         log(f"[agent] video bitrate set to {want} bit/s for {label}")
         return True
@@ -68,34 +77,46 @@ class EgressWatcher:
         """Call every loop with the current egress interface (or None). Returns True if it restarted."""
         if not self.c["restart_on_egress_change"]:
             return False
+        busy = self.thread is not None and self.thread.is_alive()
         if iface is None or iface == self.stable:
-            self.candidate = None
+            self.candidate = self.deferred = None
+            if (iface is not None and self.pending == label and not busy
+                    and now - self.last_try >= RETRY_SECONDS):
+                self._start(now, label, True)       # restarts only if the bitrate changes
+                return True
             return False
         if iface != self.candidate:
             self.candidate, self.candidate_since = iface, now
             return False
-        if now - self.candidate_since < self.c["settle_seconds"]:
+        if now - self.candidate_since < self.c["settle_seconds"] or busy:
             return False
-        previous, self.stable, self.candidate = self.stable, iface, None
+        previous = self.stable
+        if previous is not None and now - self.last_restart < self.c["min_interval_seconds"]:
+            if self.deferred != iface:
+                self.deferred = iface
+                log(f"[agent] link changed {previous} -> {iface}, restart delayed (too soon after the last one)")
+            return False                            # keep the candidate and try again later
+        self.stable, self.candidate, self.deferred, self.pending = iface, None, None, None
         if previous is None:        # first link seen since the controller started:
             if self.wanted_bps(label) is not None:      # restart only if the bitrate is wrong
                 self.last_reason = f"video bitrate for {label}"
-                self.thread = threading.Thread(target=self._restart, args=(label, True), daemon=True)
-                self.thread.start()
+                self._start(now, label, True)
                 return True
-            return False
-        if now - self.last_restart < self.c["min_interval_seconds"]:
-            log(f"[agent] link changed {previous} -> {iface}, restart skipped (too soon after the last one)")
             return False
         self.last_restart = now
         self.last_reason = f"link changed {previous} -> {iface}"
         log(f"[agent] {self.last_reason}: restarting {self.c['container']}")
-        self.thread = threading.Thread(target=self._restart, args=(label, False), daemon=True)
-        self.thread.start()
+        self._start(now, label, False)
         return True
+
+    def _start(self, now, label, only_if_changed):
+        self.last_try = now
+        self.thread = threading.Thread(target=self._restart, args=(label, only_if_changed), daemon=True)
+        self.thread.start()
 
     def _restart(self, label=None, only_if_changed=False):
         changed = self.apply_bitrate(label)
+        self.pending = label if changed is None else None
         if only_if_changed and not changed:
             return
         rc, out = self.run("docker", "restart", self.c["container"], timeout=90)

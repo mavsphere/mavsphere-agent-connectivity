@@ -115,7 +115,8 @@ WantedBy=multi-user.target
 EOF
 
 systemctl daemon-reload
-systemctl enable --now mavsphere-connectivity.service
+systemctl enable mavsphere-connectivity.service
+systemctl restart mavsphere-connectivity.service   # so an update takes effect
 systemctl enable mavsphere-tft.service
 systemctl restart mavsphere-tft.service || true
 # OLED services are legacy and idle unless enabled in the config. Never enable

@@ -92,7 +92,8 @@ OLED at the same time (same port).
 - **Link changes:** when the active link changes (WiFi <-> LTE, by hand, by the button, or because WiFi dropped) the
   connectivity service restarts the agent container after the new link has been stable for 8 s, so the agent
   reconnects straight away instead of waiting for old connections to time out. No Pi reboot is needed. Set
-  `agent.restart_on_egress_change` to false to turn this off. It never fires at startup or more than once per 90 s.
+  `agent.restart_on_egress_change` to false to turn this off. Restarts for link changes are at least 90 s apart; a change that
+  arrives sooner is delayed, not dropped.
 
 **Video bitrate per link.** When the active link changes (and once when the controller first sees a link), the
 service also writes the video bitrate for that link into the agent's config through the agent's own API
