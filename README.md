@@ -62,9 +62,12 @@ Wiring (Pi 4B, physical pins):
 | RES / RST | GPIO24 (pin 18) |
 | BLK / LED | 3.3V (pin 1) for always-on, or a GPIO and set `blk_pin` |
 
-Pages (rotates automatically; landscape by default, set `"rotation": 0` for portrait):
-- **Dashboard** (8 s): header with `via WiFi` (green) / `via LTE` (orange) / `NO NET` (red); one line per link, `*` marks the link carrying data; mode + `ARMED` (red) / `DISARM` (green); GPS fix, satellites, battery; newest FC messages coloured by severity (red critical incl. `PreArm:`, orange error, amber warning, grey info).
-- **FC messages** (5 s): only appears when there are more messages than the dashboard has room for.
+Pages (landscape by default, set `"rotation": 0` for portrait). They rotate every 10 s (`tft.page_seconds`).
+A short press of the button shows the next page and holds it for 30 s (`tft.manual_hold_seconds`). The bottom
+line shows the link mode (MODE AUTO / WIFI / LTE), the page number and the seconds until the page changes.
+- **Dashboard:** header with `via WiFi` (green) / `via LTE` (orange) / `NO NET` (red); one line per link, `*` marks the link carrying data; mode + `ARMED` (red) / `DISARM` (green); GPS fix, satellites, battery; newest FC messages coloured by severity (red critical incl. `PreArm:`, orange error, amber warning, grey info).
+- **FC messages:** shown while the flight controller is connected.
+- **Network:** link in use, WiFi name, LTE signal, measured upload, CAKE limit and today's LTE data.
 - **Setup** (6 s): only while the setup hotspot is up: SSID, big password, page address.
 - **Connecting**: replaces the others while the Pi joins your WiFi.
 
@@ -85,8 +88,10 @@ OLED at the same time (same port).
   upload speed, shaping, today's data use, the recommended video bitrate, start a speed test, start or stop the setup
   hotspot, and join a different WiFi (`/wifi`). It is plain HTTP: keep it to networks you trust. Five wrong passwords
   lock that address out for a minute.
-- **Button:** a momentary switch between GPIO17 (pin 11) and GND (pin 9). Short press cycles auto -> lte -> wifi;
-  hold 3 s starts or stops the setup hotspot (WiFi drops while it is on). The TFT shows the mode.
+- **Button:** a momentary switch between GPIO17 (pin 11) and GND (pin 9). Short press: next TFT page. Hold 3 s
+  and release: cycle the link mode auto -> lte -> wifi. Hold 8 s and release: start or stop the setup hotspot
+  (WiFi drops while it is on). Hold 15 s: shut the Pi down after a 5 s countdown; press again to cancel. The TFT
+  shows what releasing will do. The button does not check whether the vehicle is armed.
 - **OLED:** page 1 signal bars, dBm and today's data (up / down); page 2 the upload speed over the last few minutes with
   the CAKE limit as a dotted line. Signal comes from the modem's AT port (`lte.modem_at_port`, default `/dev/ttyUSB2`).
 - **Link changes:** when the active link changes (WiFi <-> LTE, by hand, by the button, or because WiFi dropped) the

@@ -9,6 +9,8 @@ STATE_FILE = os.path.join(STATE_DIR, "state.json")        # public: safe for oth
 SECRETS_FILE = os.path.join(STATE_DIR, "hotspot.json")     # private (0600): hotspot password
 DATA_DIR = os.environ.get("MAVSPHERE_CONN_DATA_DIR", "/var/lib/mavsphere-connectivity")
 MODE_FILE = os.path.join(DATA_DIR, "mode")                 # auto | wifi | lte (survives reboots)
+SCREEN_FILE = os.path.join(STATE_DIR, "screen")            # time of the last "next screen" button press
+BUTTON_FILE = os.path.join(STATE_DIR, "button")            # what a held button is doing, for the TFT
 SPEED_FILE = os.path.join(DATA_DIR, "lte_speed.json")      # last LTE upload measurement + data used
 REQUEST_FILE = os.path.join(DATA_DIR, "request")           # one request per line: speedtest | hotspot | shutdown
 USAGE_FILE = os.path.join(DATA_DIR, "lte_usage.json")      # today's LTE data use
@@ -75,11 +77,16 @@ DEFAULTS = {
         "port": 8091,
         "bind": "0.0.0.0",
     },
-    # Momentary push button to ground: short press cycles auto -> lte -> wifi, hold = setup hotspot.
+    # Momentary push button to ground. Short press: next TFT screen. Hold long_seconds and release: cycle
+    # auto -> lte -> wifi. Hold hotspot_seconds and release: setup hotspot. Hold shutdown_seconds: shut
+    # down after a countdown that another press cancels.
     "button": {
         "enabled": True,
         "pin": 17,               # GPIO17 (pin 11); wire the other side to GND (pin 9)
         "long_seconds": 3.0,
+        "hotspot_seconds": 8.0,
+        "shutdown_seconds": 15.0,
+        "shutdown_countdown_seconds": 5.0,
     },
     # After the active link changes (WiFi <-> LTE) the agent's old connections are dead.
     # Restarting its container makes it reconnect straight away instead of waiting for timeouts.
@@ -113,8 +120,8 @@ DEFAULTS = {
         "row_offset": 0,
         "bgr": False,            # flip if red and blue are swapped
         "invert": False,         # flip if colours look like a negative
-        "dashboard_seconds": 8,
-        "messages_seconds": 5,
+        "page_seconds": 10,          # time on each screen while rotating
+        "manual_hold_seconds": 30,   # time a screen chosen with the button stays up
         "setup_seconds": 6,
         "udp_listen": "127.0.0.1:14601",
         "alert_hold_seconds": 60,

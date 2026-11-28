@@ -16,10 +16,12 @@ import time
 
 from PIL import Image, ImageDraw, ImageFont
 
-from conn_common import SECRETS_FILE, STATE_FILE, load_config, read_json
+from conn_common import BUTTON_FILE, SCREEN_FILE, SECRETS_FILE, STATE_FILE, load_config, read_json
 from fc_parser import FcState, parse_datagram
+from shaper import read_mode
 
 STALE_AFTER = 45
+FOOTER_H = 11
 FONT_DIR = "/usr/share/fonts/truetype/dejavu/"
 
 BG = (0, 0, 0)
@@ -123,14 +125,10 @@ def render_dashboard(f, size, state, fc, now):
         d.text((3, y), line, font=f.body, fill=GREEN if link.get("default") else DIM)
         y += 11
     lte = state.get("lte") or {}
-    mode = state.get("link_mode", "auto")
     if lte.get("present") and lte.get("upload_kbps"):
         shaped = (lte.get("shaping") or {}).get("kbit")
         line = f" LTE up {lte['upload_kbps'] / 1000:.1f}M" + (f" cake {shaped / 1000:.1f}M" if shaped else "")
         d.text((3, y), fit(f.body, line, w - 6), font=f.body, fill=DIM)
-        y += 11
-    if mode != "auto":
-        d.text((3, y), f" MODE: {mode.upper()} ONLY", font=f.body, fill=AMBER)
         y += 11
     y += 2
     d.line((0, y, w, y), fill=(50, 60, 75))
@@ -196,24 +194,110 @@ def render_no_controller(f, size):
     return img
 
 
-def pages_for(state, secrets, fc, now, cfg, size):
+def render_network(f, size, state):
+    w, h = size
+    img, d = new_canvas(size)
+    y = header(d, f, w, "NETWORK", "", WHITE)
+    lte = state.get("lte") or {}
+    sig = lte.get("signal") or {}
+    use = lte.get("usage") or {}
+    shaped = (lte.get("shaping") or {}).get("kbit")
+    up = lte.get("upload_kbps")
+    ssid = next((l.get("ssid") for l in state.get("links", []) if l["label"] == "WiFi" and l.get("ssid")), None)
+    rows = [("Using", state["egress"]["label"] or "no internet"),
+            ("WiFi", ssid or "not connected"),
+            ("LTE sig", f"{sig['dbm']} dBm {sig['bars']}/5" if sig.get("dbm") is not None else "-"),
+            ("LTE up", f"{up} kbit/s" if up else "not measured"),
+            ("CAKE", f"{shaped} kbit/s" if shaped else "off"),
+            ("Today", f"{use['total_mb']:.1f} MB" if "total_mb" in use else "-")]
+    for name, value in rows:
+        d.text((3, y), name, font=f.body, fill=DIM)
+        d.text((52, y), fit(f.body, str(value), w - 55), font=f.body, fill=WHITE)
+        y += 11
+    return img
+
+
+def render_button(f, size, status, cfg, now):
+    """Full screen shown while the button is held or a shutdown is under way; None otherwise."""
+    status = status or {}
+    w, h = size
+    held = now - status["held_since"] if "held_since" in status else None
+    if 0 <= now - status.get("shutting_down", -1e9) < 60:
+        title, colour = "SHUTTING DOWN", RED
+        lines = [("Wait for the green", WHITE), ("light to stop, then", WHITE), ("remove power.", WHITE)]
+    elif "shutdown_at" in status and now < status["shutdown_at"] + 2:
+        title, colour = "SHUT DOWN?", RED
+        lines = [(f"in {max(0, int(status['shutdown_at'] - now + 0.999))} s", AMBER), ("Press the button", WHITE),
+                 ("to cancel.", WHITE)]
+    elif held is not None and 1.0 <= held < cfg["shutdown_seconds"] + 2:
+        title, colour = f"HELD {int(held)} s", WHITE
+        if held >= cfg["hotspot_seconds"]:
+            release = "setup hotspot"
+        elif held >= cfg["long_seconds"]:
+            release = "change mode"
+        else:
+            release = "next screen"
+        lines = [("Release now:", DIM), (release, AMBER),
+                 (f"Shut down at {int(cfg['shutdown_seconds'])} s", DIM)]
+    else:
+        return None
+    img, d = new_canvas(size)
+    header(d, f, w, title, "", colour)
+    for i, (text, col) in enumerate(lines):
+        d.text((6, 32 + i * 20), fit(f.big, text, w - 8), font=f.big, fill=col)
+    return img
+
+
+def pages_for(state, secrets, fc, now, cfg):
     """Pages to rotate through, as [(name, seconds)]."""
     if state is None or now - state.get("timestamp", 0) > STALE_AFTER:
         return [("nocontroller", 1)]
     if state.get("setup", {}).get("status") == "connecting":
         return [("connecting", 1)]
-    pages = [("dashboard", cfg["dashboard_seconds"])]
+    pages = [("dashboard", cfg["page_seconds"])]
     if fc.link_ok(now):
-        cols = cols_for(_BODY, size[0] - 6)
-        room = max(2, (size[1] - 92) // 10)     # rows the dashboard has left for messages
-        if len(fc.message_rows(now, cols, 99, max_alerts=3, max_alert_lines=99)) > room:
-            pages.append(("messages", cfg["messages_seconds"]))
+        pages.append(("messages", cfg["page_seconds"]))
+    pages.append(("network", cfg["page_seconds"]))
     if state.get("hotspot", {}).get("active") and secrets and secrets.get("password"):
         pages.append(("setup", cfg["setup_seconds"]))
     return pages
 
 
-_BODY = Fonts().body
+class Pager:
+    """Rotates through the pages. A button press moves on one and holds that page for a while."""
+
+    def __init__(self, hold_seconds):
+        self.hold = hold_seconds
+        self.page = None
+        self.until = 0.0
+
+    def step(self, pages, now, pressed):
+        """Return (page, number, total, seconds_left, held)."""
+        names = [n for n, _ in pages]
+        seconds = dict(pages)
+        if self.page not in names:
+            self.page, self.until, self.held = names[0], now + seconds[names[0]], False
+        if pressed and len(names) > 1:
+            self.page = names[(names.index(self.page) + 1) % len(names)]
+            self.until, self.held = now + self.hold, True
+        elif now >= self.until:
+            self.page = names[(names.index(self.page) + 1) % len(names)]
+            self.until, self.held = now + seconds[self.page], False
+        return self.page, names.index(self.page) + 1, len(names), max(0, int(self.until - now + 0.999)), self.held
+
+
+def with_footer(f, size, body, mode, number, total, left, held):
+    """Add the bottom line: link mode, page number and seconds until the next page."""
+    w, h = size
+    img, d = new_canvas(size)
+    img.paste(body, (0, 0))
+    y = h - FOOTER_H
+    d.line((0, y, w, y), fill=(50, 60, 75))
+    d.text((3, y + 1), f"MODE {mode.upper()}", font=f.body, fill=DIM if mode == "auto" else AMBER)
+    if total > 1:
+        right = f"{number}/{total} {'held ' if held else ''}{left}s"
+        d.text((w - 3 - text_w(f.body, right), y + 1), right, font=f.body, fill=WHITE if held else DIM)
+    return img
 
 
 def run_test(dev):
@@ -230,6 +314,14 @@ def run_test(dev):
     d.text((4, 2 * bh + 4), "BLUE", font=f.bold, fill=(255, 255, 255))
     d.text((4, 3 * bh + 4), "WHITE", font=f.bold, fill=(0, 0, 0))
     dev.show(img)
+
+
+def read_press():
+    try:
+        with open(SCREEN_FILE) as fh:
+            return fh.read().strip() or None
+    except OSError:
+        return None
 
 
 def make_device(t):
@@ -255,9 +347,10 @@ def main():
     fc = FcState(t["alert_hold_seconds"], t["link_timeout_seconds"])
     fonts = Fonts()
     dev, last_key = None, None
-    page, page_since, last_draw = None, 0.0, 0.0
+    pager, last_draw = Pager(t["manual_hold_seconds"]), 0.0
+    last_press = read_press()
     while True:
-        ready, _, _ = select.select([sock], [], [], 0.5)
+        ready, _, _ = select.select([sock], [], [], 0.2)
         now = time.time()
         while ready:
             try:
@@ -268,31 +361,34 @@ def main():
                 fc.feed(sysid, compid, msgid, payload, now)
             ready = select.select([sock], [], [], 0)[0]
         fc.tick(now)
-        if now - last_draw < 0.5:
+        press = read_press()
+        pressed = press != last_press and press is not None
+        button = read_json(BUTTON_FILE)
+        if now - last_draw < 0.5 and not pressed and not button:
             continue
-        last_draw = now
+        last_draw, last_press = now, press
         try:
             if dev is None:
                 dev = make_device(t)
             state = read_json(STATE_FILE)
             secrets = read_json(SECRETS_FILE)
             size = (dev.width, dev.height)
-            pages = pages_for(state, secrets, fc, now, t, size)
-            names = [n for n, _ in pages]
-            if page not in names:
-                page, page_since = names[0], now
-            elif now - page_since >= dict(pages)[page]:
-                page, page_since = names[(names.index(page) + 1) % len(names)], now
+            body = (dev.width, dev.height - FOOTER_H)
+            page, number, total, left, held = pager.step(pages_for(state, secrets, fc, now, t), now, pressed)
             if page == "nocontroller":
-                img = render_no_controller(fonts, size)
+                img = render_no_controller(fonts, body)
             elif page == "connecting":
-                img = render_connecting(fonts, size, state)
+                img = render_connecting(fonts, body, state)
             elif page == "messages":
-                img = render_messages(fonts, size, state, fc, now)
+                img = render_messages(fonts, body, state, fc, now)
+            elif page == "network":
+                img = render_network(fonts, body, state)
             elif page == "setup":
-                img = render_setup(fonts, size, state, secrets)
+                img = render_setup(fonts, body, state, secrets)
             else:
-                img = render_dashboard(fonts, size, state, fc, now)
+                img = render_dashboard(fonts, body, state, fc, now)
+            img = with_footer(fonts, size, img, read_mode(), number, total, left, held)
+            img = render_button(fonts, size, button, cfg["button"], now) or img
             key = img.tobytes()
             if key != last_key:
                 dev.show(img)

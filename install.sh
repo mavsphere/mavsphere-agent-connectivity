@@ -130,5 +130,5 @@ echo "Status: mavsphere-conn status      Link: sudo mavsphere-conn mode auto|wif
 echo "State:  cat /run/mavsphere-connectivity/state.json"
 echo "Config: /etc/mavsphere-connectivity/config.json (see README.md)"
 echo "Web page:  http://<this-pi>:8091   password: sudo mavsphere-conn ui-password"
-echo "Button:    GPIO17 (pin 11) to GND (pin 9): short press = cycle mode, hold 3 s = setup hotspot"
+echo "Button:    GPIO17 (pin 11) to GND (pin 9): short = next screen, hold and release: 3 s = link mode, 8 s = setup hotspot; hold 15 s = shut down"
 echo "Colours or edges wrong?  sudo systemctl stop mavsphere-tft && sudo python3 /opt/mavsphere-connectivity/tft_display.py --test"

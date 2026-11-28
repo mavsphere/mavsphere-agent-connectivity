@@ -69,7 +69,10 @@
   "button": {
     "enabled": true,
     "pin": 17,
-    "long_seconds": 3.0
+    "long_seconds": 3.0,
+    "hotspot_seconds": 8.0,
+    "shutdown_seconds": 15.0,
+    "shutdown_countdown_seconds": 5.0
   },
   "agent": {
     "restart_on_egress_change": true,
@@ -98,8 +101,8 @@
     "row_offset": 0,
     "bgr": false,
     "invert": false,
-    "dashboard_seconds": 8,
-    "messages_seconds": 5,
+    "page_seconds": 10,
+    "manual_hold_seconds": 30,
     "setup_seconds": 6,
     "udp_listen": "127.0.0.1:14601",
     "alert_hold_seconds": 60,
