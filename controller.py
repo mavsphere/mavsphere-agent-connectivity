@@ -340,6 +340,11 @@ LATEST = {"state": None}      # last state written, for the web UI
 def step(cfg, hotspot, now=None, link=None, shaper=None, stats=None, watcher=None, guard=None):
     now = time.time() if now is None else now
     requests = pop_requests()
+    if "shutdown" in requests:
+        log("[connectivity] shutdown requested from the agent page - powering off")
+        rc, out = run_rc("systemctl", "poweroff")
+        if rc != 0:
+            log(f"[connectivity] poweroff failed: {out.strip()[:200]}")
     if "hotspot" in requests:
         hotspot.toggle(now)
     state, wifi_up = build_state(cfg, hotspot)

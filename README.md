@@ -202,6 +202,12 @@ the FC. Enable it in `/etc/mavsphere-connectivity/config.json`
 `setup.status` is `idle`, `connecting` or `failed`. The hotspot password lives
 only in `hotspot.json` (mode 0600).
 
+## Shutting down
+
+The agent's page (port 8090) has a **Shut down Pi** button. It asks this service, over `127.0.0.1` only, to
+run `systemctl poweroff`. Wait until the Pi's green light stops blinking before removing power. The agent
+page has no login, so anyone who can open it can shut the Pi down.
+
 ## Troubleshooting
 - `journalctl -u mavsphere-connectivity -f`
 - `journalctl -u mavsphere-oled -f`

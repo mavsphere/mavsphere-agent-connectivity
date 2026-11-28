@@ -10,7 +10,7 @@ SECRETS_FILE = os.path.join(STATE_DIR, "hotspot.json")     # private (0600): hot
 DATA_DIR = os.environ.get("MAVSPHERE_CONN_DATA_DIR", "/var/lib/mavsphere-connectivity")
 MODE_FILE = os.path.join(DATA_DIR, "mode")                 # auto | wifi | lte (survives reboots)
 SPEED_FILE = os.path.join(DATA_DIR, "lte_speed.json")      # last LTE upload measurement + data used
-REQUEST_FILE = os.path.join(DATA_DIR, "request")           # one request per line: speedtest | hotspot
+REQUEST_FILE = os.path.join(DATA_DIR, "request")           # one request per line: speedtest | hotspot | shutdown
 USAGE_FILE = os.path.join(DATA_DIR, "lte_usage.json")      # today's LTE data use
 UI_PASSWORD_FILE = os.environ.get("MAVSPHERE_CONN_UI_PASSWORD", "/etc/mavsphere-connectivity/ui_password")
 
@@ -172,7 +172,7 @@ def write_atomic(path, text, mode=0o644):
 
 
 def add_request(name):
-    """Ask the controller to do something (speedtest | hotspot). Safe to call from any process."""
+    """Ask the controller to do something (speedtest | hotspot | shutdown). Safe to call from any process."""
     os.makedirs(DATA_DIR, exist_ok=True)
     fd = os.open(REQUEST_FILE, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
     with os.fdopen(fd, "a") as f:

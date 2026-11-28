@@ -293,6 +293,14 @@ class WebUI:
 
             def do_POST(self):
                 path = urlparse(self.path).path
+                if path == "/api/shutdown":
+                    # For the agent UI on this Pi only. The header and the Origin check stop a web page
+                    # open in a local browser from sending it.
+                    if (self.client_address[0] not in ("127.0.0.1", "::1") or self.headers.get("Origin")
+                            or self.headers.get("X-MavSphere-Action") != "shutdown"):
+                        return self._send(403, "{}", "application/json")
+                    cc.add_request("shutdown")
+                    return self._send(202, '{"ok":true}', "application/json")
                 if not self._origin_ok():
                     return self._send(403, page("Refused", "<h1>Refused</h1>"))
                 form = self._form()
