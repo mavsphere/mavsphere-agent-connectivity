@@ -96,24 +96,10 @@ DEFAULTS = {
         "container": "mavsphere-agent",
         "settle_seconds": 8,
         "min_interval_seconds": 90,
-        # Video bitrate written into the agent's config when the link changes (and when the
-        # controller first sees a link). The agent needs >= 100000. Set enabled=false to manage it by hand.
-        "bitrate": {
-            "enabled": True,
-            "wifi_bps": 5000000,
-            "lte_bps": 150000,
-            "api": "http://127.0.0.1:8090",
-        },
-        # Smaller picture on LTE, using lte_bps above. Needs bitrate.enabled and an agent that
-        # supports videoOutput. width x height is a bounding box: the camera's shape is kept.
-        "lte_video": {
-            "enabled": False,
-            "width": 320,
-            "height": 240,
-            "fps": 15,
-            "keyframe_ms": 2000,
-            "mute_audio": True,
-        },
+        # Tell the agent which link carries traffic ("lte" or "wifi"), through its own API. The agent
+        # picks the matching video settings, which are set on its settings page. Nothing else is changed.
+        "report_link": True,
+        "api": "http://127.0.0.1:8090",
     },
     # 1.8" ST7735S SPI colour TFT: connectivity + flight-controller status on one screen.
     "tft": {

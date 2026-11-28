@@ -171,10 +171,9 @@ class WebUI:
 <tr><td class=k>Today's data</td><td>{esc(usage.get('total_mb', 0))} MB (up {esc(usage.get('tx_mb', 0))}, down {esc(usage.get('rx_mb', 0))})</td></tr>
 <tr><td class=k>Right now</td><td>up {esc(fmt_kbps(lte.get('tx_kbps', 0)))}, down {esc(fmt_kbps(lte.get('rx_kbps', 0)))}</td></tr>
 </table></div>
-<div class=card><b>Video bitrate on LTE</b><br>{
-    f"<span class=big>{esc(fmt_kbps(rec))}</span><br><small>Set the agent's maximum video bitrate to about {rec * 1000} bps "
-    f"(<code>webrtcMaxBitrateBps</code>) when using LTE. It is {int(self.cfg['lte']['video_share'] * 100)}% of the measured upload, "
-    "leaving room for control and telemetry.</small>" if rec else "Run a speed test to get a recommendation."}</div>"""
+<div class=card><b>Video on LTE</b><br><p>Set the picture for LTE in <b>Agent settings</b>, under Video.</p><small>{
+    f"The last speed test suggests up to {esc(fmt_kbps(rec))} for video: {int(self.cfg['lte']['video_share'] * 100)}% of the measured upload."
+    if rec else "Run a speed test to get a recommendation."}</small></div>"""
         else:
             lte_html = "<div class=card><b>LTE</b><br>No LTE modem or link found.</div>"
         agent = s.get("agent") or {}

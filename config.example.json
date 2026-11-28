@@ -80,20 +80,8 @@
     "container": "mavsphere-agent",
     "settle_seconds": 8,
     "min_interval_seconds": 90,
-    "bitrate": {
-      "enabled": true,
-      "wifi_bps": 5000000,
-      "lte_bps": 150000,
-      "api": "http://127.0.0.1:8090"
-    },
-    "lte_video": {
-      "enabled": false,
-      "width": 320,
-      "height": 240,
-      "fps": 15,
-      "keyframe_ms": 2000,
-      "mute_audio": true
-    }
+    "report_link": true,
+    "api": "http://127.0.0.1:8090"
   },
   "tft": {
     "enabled": true,

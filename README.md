@@ -100,20 +100,17 @@ OLED at the same time (same port).
   `agent.restart_on_egress_change` to false to turn this off. Restarts for link changes are at least 90 s apart; a change that
   arrives sooner is delayed, not dropped.
 
-**Video bitrate per link.** When the active link changes (and once when the controller first sees a link), the
-service also writes the video bitrate for that link into the agent's config through the agent's own API
-(`127.0.0.1:8090`) and restarts the agent so it takes effect: `agent.bitrate.wifi_bps` (default 5000000) on WiFi,
-`agent.bitrate.lte_bps` (default 150000) on LTE. It sets `h264BitrateBps`, the three WebRTC bitrates (start and
-minimum are capped so they never exceed the maximum) and `videoOutput`; the pairing token is untouched. The agent rejects values below 100000, so that is the floor. Set
-`agent.bitrate.enabled` to false to manage the bitrate by hand. A bitrate edited by hand in the agent UI is kept
-until the next link change.
-- **Smaller picture on LTE (off by default):** set `agent.lte_video.enabled` to true. On LTE the agent then keeps
-  the camera's capture mode but encodes at up to 320x240, 15 fps, with a keyframe every 2 s and no audio, at
-  `lte_bps` (this reaches VP8 too). On WiFi the picture is unchanged. It needs an agent with `videoOutput` support;
-  older agents ignore it. A camera that sends H.264 straight through is not scaled.
-- **Agent page hint:** the agent's settings page shows the active link and the recommended LTE bitrate, with
-  buttons that fill in the H.264 and WebRTC max fields. It reads `http://127.0.0.1:8091/api/lte-hint`, which the Pi
-  itself can read without a login.
+**Video settings per link.** Both sets of video settings live in the agent, on its settings page under Video:
+WiFi (resolution, frame rate, maximum bitrate) and LTE (Low, Medium, High or Custom). When the active link changes,
+this service only tells the agent which link is in use (`networkLink`: `lte` or `wifi`, through
+`127.0.0.1:8090`) and restarts it. It never changes your settings. Set `agent.report_link` to false to stop that.
+
+- It needs an agent that has the LTE settings; older agents ignore the report.
+- The agent remembers the last link it was told. Before removing this service, let the vehicle settle on WiFi.
+- Upgrading from a version that wrote bitrates (`agent.bitrate`, now ignored): check the WiFi maximum bitrate on the
+  agent's settings page and set it once, as the old value is still there.
+- **Agent page:** it shows which link is in use and the last LTE speed test suggestion. It reads
+  `http://127.0.0.1:8091/api/lte-hint`, which the Pi itself can read without a login.
 
 ## Link choice, LTE speed test and CAKE shaping
 `mavsphere-conn status | mode auto|wifi|lte | speedtest` (mode and speedtest need sudo).
