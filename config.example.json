@@ -80,6 +80,7 @@
     "container": "mavsphere-agent",
     "settle_seconds": 8,
     "min_interval_seconds": 90,
+    "min_interval_lte_seconds": 20,
     "report_link": true,
     "api": "http://127.0.0.1:8090"
   },

@@ -2,8 +2,11 @@
 
 Connections opened over the old link are dead after a switch (their source address is gone),
 and waiting for them to time out can take minutes. A restart reconnects straight away.
-No restart happens when the link drops and the same one returns, and restarts for link changes are
-at least min_interval_seconds apart: a change that arrives sooner is delayed, not dropped.
+No restart happens when the link drops and the same one returns. Restarts for link changes that happen
+on their own are spaced out: a switch to WiFi waits until min_interval_seconds after the last restart, a
+switch to LTE only min_interval_lte_seconds, because full-size video on mobile data is the worse mistake.
+A change that arrives sooner is delayed, not dropped. A change made by hand (mode button or web page) does
+not wait.
 
 Before restarting, the agent is told which link is in use ("lte" or "wifi") so that it can pick the
 matching video settings. Its settings themselves are never changed here. At startup the agent is
@@ -19,6 +22,9 @@ from conn_common import run_rc
 
 
 RETRY_SECONDS = 15              # between attempts when the agent's API did not answer
+
+
+MANUAL_SECONDS = 45             # a link change this soon after a mode change was asked for
 
 
 def log(msg):
@@ -39,6 +45,8 @@ class EgressWatcher:
         self.pending = None         # link label the agent still has to be told about
         self.last_try = 0.0
         self.deferred = None        # link change already logged as delayed
+        self.mode = None            # auto | wifi | lte, as last seen
+        self.manual_until = 0.0
 
     # ---- which link, for the agent's video settings -----------------
     def link_name(self, label):
@@ -74,11 +82,15 @@ class EgressWatcher:
         log(f"[agent] told the agent the link is {want}")
         return True
 
-    def step(self, now, iface, label=None):
+    def step(self, now, iface, label=None, mode=None):
         """Call every loop with the current egress interface (or None). Returns True if it restarted."""
         if not self.c["restart_on_egress_change"]:
             return False
         busy = self.thread is not None and self.thread.is_alive()
+        if mode is not None and mode != self.mode:
+            if self.mode is not None:       # not the first look after starting
+                self.manual_until = now + MANUAL_SECONDS
+            self.mode = mode
         if iface is None or iface == self.stable:
             self.candidate = self.deferred = None
             if (iface is not None and self.pending == label and not busy
@@ -92,7 +104,9 @@ class EgressWatcher:
         if now - self.candidate_since < self.c["settle_seconds"] or busy:
             return False
         previous = self.stable
-        if previous is not None and now - self.last_restart < self.c["min_interval_seconds"]:
+        by_hand = now < self.manual_until
+        gap = 0 if by_hand else self.c["min_interval_lte_seconds" if label == "LTE" else "min_interval_seconds"]
+        if previous is not None and now - self.last_restart < gap:
             if self.deferred != iface:
                 self.deferred = iface
                 log(f"[agent] link changed {previous} -> {iface}, restart delayed (too soon after the last one)")
@@ -104,8 +118,8 @@ class EgressWatcher:
                 self._start(now, label, True)
                 return True
             return False
-        self.last_restart = now
-        self.last_reason = f"link changed {previous} -> {iface}"
+        self.last_restart, self.manual_until = now, 0.0
+        self.last_reason = f"link changed {previous} -> {iface}" + (" (mode changed by hand)" if by_hand else "")
         log(f"[agent] {self.last_reason}: restarting {self.c['container']}")
         self._start(now, label, False)
         return True

@@ -95,7 +95,8 @@ DEFAULTS = {
         "restart_on_egress_change": True,
         "container": "mavsphere-agent",
         "settle_seconds": 8,
-        "min_interval_seconds": 90,
+        "min_interval_seconds": 90,         # on its own, to WiFi; a mode change by hand never waits
+        "min_interval_lte_seconds": 20,     # on its own, to LTE
         # Tell the agent which link carries traffic ("lte" or "wifi"), through its own API. The agent
         # picks the matching video settings, which are set on its settings page. Nothing else is changed.
         "report_link": True,

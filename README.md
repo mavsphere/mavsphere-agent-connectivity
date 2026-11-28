@@ -97,8 +97,9 @@ OLED at the same time (same port).
 - **Link changes:** when the active link changes (WiFi <-> LTE, by hand, by the button, or because WiFi dropped) the
   connectivity service restarts the agent container after the new link has been stable for 8 s, so the agent
   reconnects straight away instead of waiting for old connections to time out. No Pi reboot is needed. Set
-  `agent.restart_on_egress_change` to false to turn this off. Restarts for link changes are at least 90 s apart; a change that
-  arrives sooner is delayed, not dropped.
+  `agent.restart_on_egress_change` to false to turn this off. A change you make by hand (button or web page) restarts the
+  agent after the 8 s, with no further wait. Changes that happen on their own are spaced out: a switch to LTE waits until
+  20 s after the last restart, a switch to WiFi 90 s. A change that arrives sooner is delayed, not dropped.
 
 **Video settings per link.** Both sets of video settings live in the agent, on its settings page under Video:
 WiFi (resolution, frame rate, maximum bitrate) and LTE (Low, Medium, High or Custom). When the active link changes,
