@@ -5,7 +5,7 @@ set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 apt-get update
-apt-get install -y python3-smbus python3-pil python3-spidev python3-lgpio i2c-tools iw fonts-dejavu-core network-manager curl iproute2
+apt-get install -y python3-smbus python3-pil python3-spidev python3-lgpio i2c-tools iw fonts-dejavu-core network-manager curl iproute2 iptables
 apt-get install -y dnsmasq-base        # lets NetworkManager hand out IPs on the setup hotspot
 apt-get install -y linux-modules-extra-raspi || true   # i2c modules on some Ubuntu releases
 

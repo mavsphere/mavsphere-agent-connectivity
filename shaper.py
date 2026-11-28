@@ -83,6 +83,68 @@ class LinkMode:
         return changed
 
 
+class MediaGuard:
+    """Keeps the agent's video off LTE while WiFi or Ethernet is the active link.
+
+    WebRTC tries every network interface and can choose LTE even though its route has a
+    higher metric. While another link is active, this drops outgoing UDP (except DNS, DHCP
+    and NTP) and TURN-over-TCP on the LTE interface. The rules live in their own iptables
+    chain and are removed as soon as LTE carries traffic, so fallback keeps working.
+    """
+
+    CHAIN = "MAVSPHERE-MEDIA"
+
+    def __init__(self, cfg, runner=run_rc):
+        self.enabled = cfg["link"].get("block_media_on_lte", True)
+        self.run = runner
+        self.applied = None             # interfaces blocked; None = not yet known
+        self.failed = False
+
+    def _ipt(self, *args):
+        return self.run("iptables", "-w", "5", *args)
+
+    def _rules(self, iface):
+        return (
+            ("-o", iface, "-p", "udp", "-m", "multiport", "!", "--dports", "53,67,123", "-j", "DROP"),
+            ("-o", iface, "-p", "tcp", "-m", "multiport", "--dports", "3478,5349", "-j", "DROP"),
+        )
+
+    def step(self, links, egress_label):
+        want = ()
+        if self.enabled and egress_label in ("WiFi", "Eth"):
+            want = tuple(sorted(l["iface"] for l in links if l["label"] == "LTE"))
+        if want == self.applied and (not want or self._ipt("-C", "OUTPUT", "-j", self.CHAIN)[0] == 0):
+            return
+        if not want:
+            self.clear()
+            return
+        self._ipt("-N", self.CHAIN)                     # fails harmlessly if it exists
+        results = [self._ipt("-F", self.CHAIN)]
+        results += [self._ipt("-A", self.CHAIN, *rule) for i in want for rule in self._rules(i)]
+        if self._ipt("-C", "OUTPUT", "-j", self.CHAIN)[0] != 0:
+            results.append(self._ipt("-I", "OUTPUT", "1", "-j", self.CHAIN))
+        errors = [out.strip() for rc, out in results if rc != 0]
+        if errors:
+            self.applied = None                         # try again on the next loop
+            if not self.failed:
+                log(f"[media] could not block video on LTE: {errors[0][:200]}")
+            self.failed = True
+            return
+        self.applied, self.failed = want, False
+        log(f"[media] {egress_label} is active: video blocked on {', '.join(want)}")
+
+    def clear(self):
+        """Remove our rules, including any left behind by an earlier run."""
+        was = self.applied
+        while self._ipt("-D", "OUTPUT", "-j", self.CHAIN)[0] == 0:
+            pass
+        self._ipt("-F", self.CHAIN)
+        self._ipt("-X", self.CHAIN)
+        self.applied = ()
+        if was:
+            log("[media] video allowed on LTE again")
+
+
 class Shaper:
     def __init__(self, cfg):
         self.cfg = cfg

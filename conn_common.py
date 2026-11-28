@@ -25,6 +25,7 @@ DEFAULTS = {
         "wifi_metric": 600,
         "lte_metric": 700,
         "forced_lte_metric": 50,   # used in "lte" mode so LTE beats WiFi
+        "block_media_on_lte": True,  # keep video off LTE while WiFi/Ethernet is active
     },
     # LTE upload measurement + CAKE traffic shaping on the LTE interface.
     "lte": {

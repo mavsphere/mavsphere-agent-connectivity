@@ -125,6 +125,13 @@ until the next link change.
 - **For the agent:** state.json has `link_mode` and `lte` (`upload_kbps`, `shaping`, `recommended_video_kbps` =
   25% of upload).
 
+**Video stays off LTE.** WebRTC can pick the LTE interface even while WiFi is the preferred route, which
+uses mobile data and gives slow or frozen video. While WiFi or Ethernet is active, the controller therefore
+drops outgoing UDP (except DNS, DHCP and NTP) and TURN-over-TCP (ports 3478 and 5349) on the LTE interface, in
+the iptables chain `MAVSPHERE-MEDIA`. The rules are removed when LTE becomes the active link. This also blocks
+other UDP on LTE during that time, such as a VPN. If WiFi is connected but has no internet, video does not move
+to LTE. Set `link.block_media_on_lte` to false to turn this off.
+
 ## Setup hotspot and WiFi page
 No WiFi connection for `grace_seconds` (150) -> hotspot `<hostname>-setup`, using
 `hotspot.password` (see [Hotspot password](#hotspot-password)). The TFT alternates between normal status and the SSID /

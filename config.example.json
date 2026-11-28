@@ -19,7 +19,8 @@
   "link": {
     "wifi_metric": 600,
     "lte_metric": 700,
-    "forced_lte_metric": 50
+    "forced_lte_metric": 50,
+    "block_media_on_lte": true
   },
   "lte": {
     "shaping": {

@@ -10,7 +10,8 @@
   Credentials go to hotspot.json (mode 0600), never to state.json.
 
 It also applies the link mode (auto / wifi / lte) and shapes the LTE uplink with CAKE
-(see shaper.py). It never touches the MavSphere agent; it only talks to NetworkManager and tc.
+(see shaper.py), and keeps the agent's video off LTE while WiFi or Ethernet is active.
+It talks only to NetworkManager, tc and iptables.
 """
 import json
 import os
@@ -27,7 +28,7 @@ from conn_common import (SECRETS_FILE, STATE_DIR, STATE_FILE, label_for,
 from portal import Portal
 from egress import EgressWatcher
 from modem import LteStats
-from shaper import LinkMode, Shaper, read_mode
+from shaper import LinkMode, MediaGuard, Shaper, read_mode
 from webui import WebUI
 
 LOOP_SECONDS = 3
@@ -336,7 +337,7 @@ def build_state(cfg, hotspot):
 LATEST = {"state": None}      # last state written, for the web UI
 
 
-def step(cfg, hotspot, now=None, link=None, shaper=None, stats=None, watcher=None):
+def step(cfg, hotspot, now=None, link=None, shaper=None, stats=None, watcher=None, guard=None):
     now = time.time() if now is None else now
     requests = pop_requests()
     if "hotspot" in requests:
@@ -355,6 +356,8 @@ def step(cfg, hotspot, now=None, link=None, shaper=None, stats=None, watcher=Non
     if stats is not None:
         lte_if = next((l["iface"] for l in state["links"] if l["label"] == "LTE"), None)
         state.setdefault("lte", {}).update(stats.step(now, lte_if))
+    if guard is not None:       # before the watcher, so rules are right when the agent restarts
+        guard.step(state["links"], state["egress"]["label"])
     if watcher is not None:
         watcher.step(now, state["egress"]["iface"], state["egress"]["label"])
         state["agent"] = watcher.info()
@@ -369,6 +372,7 @@ def main():
     hotspot = Hotspot(cfg)
     link, shaper = LinkMode(cfg), Shaper(cfg)
     stats, watcher = LteStats(cfg), EgressWatcher(cfg)
+    guard = MediaGuard(cfg)
     if cfg["ui"]["enabled"]:
         try:
             WebUI(cfg, hotspot, lambda: LATEST["state"]).start()
@@ -379,6 +383,7 @@ def main():
 
     def shutdown(*_):
         shaper.clear()
+        guard.clear()
         hotspot.stop()
         sys.exit(0)
 
@@ -387,7 +392,8 @@ def main():
     log("[connectivity] controller started")
     while True:
         try:
-            step(cfg, hotspot, link=link, shaper=shaper, stats=stats, watcher=watcher)
+            step(cfg, hotspot, link=link, shaper=shaper, stats=stats, watcher=watcher,
+                 guard=guard)
         except Exception as e:  # keep running whatever happens
             log(f"[connectivity] loop error: {e!r}")
         time.sleep(LOOP_SECONDS)
