@@ -16,7 +16,7 @@ you prefer.
 ## Install
 
 ```bash
-git clone https://github.com/mikeautomates/mavsphere-agent-connectivity.git
+git clone https://github.com/mavsphere/mavsphere-agent-connectivity.git
 cd mavsphere-agent-connectivity
 sudo bash install.sh
 ```
