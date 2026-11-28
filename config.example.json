@@ -34,12 +34,13 @@
     },
     "speedtest": {
       "enabled": true,
+      "auto_on_lte": false,
       "url": "https://speed.cloudflare.com/__up",
       "bytes": 3000000,
       "max_seconds": 25,
       "retest_minutes": 30,
       "daily_mb_cap": 60,
-      "busy_kbit": 400
+      "busy_kbit": 60
     },
     "video_share": 0.25,
     "modem_at_port": "/dev/ttyUSB2",
@@ -79,12 +80,9 @@
     "container": "mavsphere-agent",
     "settle_seconds": 8,
     "min_interval_seconds": 90,
-    "bitrate": {
-      "enabled": true,
-      "wifi_bps": 5000000,
-      "lte_bps": 150000,
-      "api": "http://127.0.0.1:8090"
-    }
+    "min_interval_lte_seconds": 20,
+    "report_link": true,
+    "api": "http://127.0.0.1:8090"
   },
   "tft": {
     "enabled": true,

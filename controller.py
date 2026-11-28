@@ -364,7 +364,7 @@ def step(cfg, hotspot, now=None, link=None, shaper=None, stats=None, watcher=Non
     if guard is not None:       # before the watcher, so rules are right when the agent restarts
         guard.step(state["links"], state["egress"]["label"])
     if watcher is not None:
-        watcher.step(now, state["egress"]["iface"], state["egress"]["label"])
+        watcher.step(now, state["egress"]["iface"], state["egress"]["label"], mode)
         state["agent"] = watcher.info()
     write_json(STATE_FILE, state, 0o644)
     write_json(SECRETS_FILE, {"password": hotspot.password if hotspot.active else ""}, 0o600)

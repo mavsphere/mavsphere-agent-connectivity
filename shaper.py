@@ -253,7 +253,9 @@ class Shaper:
             self.test_state = "skipped"             # LTE has no default route in wifi-only mode
             return
         due = requested
-        if not due and active:
+        # A test lifts the shaper and fills the uplink, so by default none starts by itself while LTE
+        # is carrying traffic: a viewer could be driving, or could start to during the test.
+        if not due and active and self.st.get("auto_on_lte", False):
             due = (not self.was_active or not self.speed.get("upload_kbps")
                    or now - self.last_test >= self.st["retest_minutes"] * 60)
         if not due:
