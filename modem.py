@@ -13,6 +13,7 @@ import time
 import conn_common as cc
 
 SYSFS_NET = "/sys/class/net"
+AT_LOCK = threading.Lock()          # the signal poll and a link test share one port
 
 
 def log(msg):
@@ -49,6 +50,7 @@ def parse_csq(text):
 def at_command(port, cmd, timeout=2.0):
     """Send one AT command on a serial port and return the reply text ('' on failure)."""
     fd = None
+    AT_LOCK.acquire()
     try:
         fd = os.open(port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
         attrs = termios.tcgetattr(fd)
@@ -72,6 +74,7 @@ def at_command(port, cmd, timeout=2.0):
     finally:
         if fd is not None:
             os.close(fd)
+        AT_LOCK.release()
 
 
 class LteStats:

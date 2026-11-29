@@ -10,7 +10,7 @@
   Credentials go to hotspot.json (mode 0600), never to state.json.
 
 It also applies the link mode (auto / wifi / lte) and shapes the LTE uplink with CAKE
-(see shaper.py), and keeps the agent's video off LTE while WiFi or Ethernet is active.
+(see shaper.py), and keeps the agent's video on the intended link (LTE only in lte mode).
 It talks only to NetworkManager, tc and iptables.
 """
 import json
@@ -28,6 +28,7 @@ from conn_common import (SECRETS_FILE, STATE_DIR, STATE_FILE, label_for,
 from portal import Portal
 from egress import EgressWatcher
 from modem import LteStats
+from linktest import LinkTester
 from shaper import LinkMode, MediaGuard, Shaper, read_mode
 from webui import WebUI
 
@@ -362,7 +363,7 @@ def step(cfg, hotspot, now=None, link=None, shaper=None, stats=None, watcher=Non
         lte_if = next((l["iface"] for l in state["links"] if l["label"] == "LTE"), None)
         state.setdefault("lte", {}).update(stats.step(now, lte_if))
     if guard is not None:       # before the watcher, so rules are right when the agent restarts
-        guard.step(state["links"], state["egress"]["label"])
+        guard.step(state["links"], state["egress"]["label"], mode)
     if watcher is not None:
         watcher.step(now, state["egress"]["iface"], state["egress"]["label"], mode)
         state["agent"] = watcher.info()
@@ -378,15 +379,17 @@ def main():
     link, shaper = LinkMode(cfg), Shaper(cfg)
     stats, watcher = LteStats(cfg), EgressWatcher(cfg)
     guard = MediaGuard(cfg)
+    tester = LinkTester(cfg, shaper, lambda: LATEST["state"])
     if cfg["ui"]["enabled"]:
         try:
-            WebUI(cfg, hotspot, lambda: LATEST["state"]).start()
+            WebUI(cfg, hotspot, lambda: LATEST["state"], tester).start()
         except OSError as e:
             log(f"[ui] cannot listen on port {cfg['ui']['port']}: {e}")
     # Never come up in hotspot mode just because a stale profile survived a reboot.
     hotspot.stop(reconnect=False)
 
     def shutdown(*_):
+        tester.stop()
         shaper.clear()
         guard.clear()
         hotspot.stop()

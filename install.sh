@@ -17,7 +17,7 @@ echo i2c-dev > /etc/modules-load.d/i2c-dev.conf
 
 # Code
 install -d /opt/mavsphere-connectivity
-install -m 644 "$HERE/conn_common.py" "$HERE/portal.py" "$HERE/oled_driver.py" "$HERE/tft_driver.py" "$HERE/shaper.py" "$HERE/modem.py" "$HERE/egress.py" "$HERE/webui.py" "$HERE/fc_parser.py" /opt/mavsphere-connectivity/
+install -m 644 "$HERE/conn_common.py" "$HERE/portal.py" "$HERE/oled_driver.py" "$HERE/tft_driver.py" "$HERE/shaper.py" "$HERE/modem.py" "$HERE/egress.py" "$HERE/webui.py" "$HERE/linktest.py" "$HERE/fc_parser.py" /opt/mavsphere-connectivity/
 install -m 755 "$HERE/controller.py" "$HERE/oled_lte.py" "$HERE/button.py" "$HERE/tft_display.py" "$HERE/fc_display.py" "$HERE/connctl.py" /opt/mavsphere-connectivity/
 ln -sf /opt/mavsphere-connectivity/connctl.py /usr/local/bin/mavsphere-conn
 install -d /var/lib/mavsphere-connectivity

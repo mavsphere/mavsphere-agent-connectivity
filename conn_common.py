@@ -14,6 +14,8 @@ BUTTON_FILE = os.path.join(STATE_DIR, "button")            # what a held button 
 SPEED_FILE = os.path.join(DATA_DIR, "lte_speed.json")      # last LTE upload measurement + data used
 REQUEST_FILE = os.path.join(DATA_DIR, "request")           # one request per line: speedtest | hotspot | shutdown
 USAGE_FILE = os.path.join(DATA_DIR, "lte_usage.json")      # today's LTE data use
+CAKE_FILE = os.path.join(DATA_DIR, "cake")                 # fixed CAKE rate in kbit/s; absent = automatic
+LINKTEST_FILE = os.path.join(DATA_DIR, "linktest.json")    # recent link test results
 UI_PASSWORD_FILE = os.environ.get("MAVSPHERE_CONN_UI_PASSWORD", "/etc/mavsphere-connectivity/ui_password")
 
 DEFAULTS = {
@@ -53,6 +55,22 @@ DEFAULTS = {
         "video_share": 0.25,       # recommended_video_kbps = measured upload x this
         "modem_at_port": "/dev/ttyUSB2",   # EC25 AT port, for signal strength ("" to disable)
         "signal_poll_seconds": 20,
+    },
+    # Link test run from the agent page: ping while uploading at rising rates.
+    "linktest": {
+        "ping_host": "1.1.1.1",
+        "rates_kbit": [100, 150, 200, 300, 450, 700, 1000, 1500, 2500, 4000],
+        "step_seconds": 12,
+        "warmup_seconds": 3,
+        "radio_samples": 5,
+        "idle_pings": 10,
+        "max_idle_ms": 1500,       # do not start uploading if ping is already this high
+        "extra_ms": 300,           # a rate passes if ping stays within this of the idle ping
+        "max_loss_pct": 20,
+        "drain_seconds": 60,
+        "busy_kbit": 60,           # refuse to test while LTE is sending this much
+        "headroom": 0.9,           # suggested CAKE = best passing rate x this
+        "video_share": 0.6,        # suggested video bitrate = suggested CAKE x this
     },
     "hotspot": {
         "enabled": True,
@@ -195,6 +213,26 @@ def pop_requests():
         return names
     except OSError:
         return set()
+
+
+def read_cake_setting():
+    """The fixed CAKE rate chosen by hand, in kbit/s, or None for automatic."""
+    try:
+        with open(CAKE_FILE) as f:
+            v = int(f.read().strip())
+    except (OSError, ValueError):
+        return None
+    return v if 80 <= v <= 100000 else None
+
+
+def write_cake_setting(kbit):
+    if kbit is None:
+        try:
+            os.unlink(CAKE_FILE)
+        except FileNotFoundError:
+            pass
+    else:
+        write_atomic(CAKE_FILE, f"{int(kbit)}\n")
 
 
 def run_rc(*args, timeout=20):

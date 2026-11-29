@@ -133,12 +133,32 @@ this service only tells the agent which link is in use (`networkLink`: `lte` or 
 - **For the agent:** state.json has `link_mode` and `lte` (`upload_kbps`, `shaping`, `recommended_video_kbps` =
   25% of upload).
 
-**Video stays off LTE.** WebRTC can pick the LTE interface even while WiFi is the preferred route, which
-uses mobile data and gives slow or frozen video. While WiFi or Ethernet is active, the controller therefore
-drops outgoing UDP (except DNS, DHCP and NTP) and TURN-over-TCP (ports 3478 and 5349) on the LTE interface, in
-the iptables chain `MAVSPHERE-MEDIA`. The rules are removed when LTE becomes the active link. This also blocks
-other UDP on LTE during that time, such as a VPN. If WiFi is connected but has no internet, video does not move
-to LTE. Set `link.block_media_on_lte` to false to turn this off.
+**Video stays on the intended link.** WebRTC can pick an interface even though its route is not preferred, so the
+controller drops outgoing UDP (except DNS, DHCP and NTP) and TURN-over-TCP (ports 3478 and 5349) in the iptables
+chain `MAVSPHERE-MEDIA`:
+
+- **lte** mode: on WiFi and Ethernet (`.local` name lookup is also allowed). If LTE cannot connect, there is no
+  video; it does not fall back to WiFi.
+- **auto** and **wifi** modes: on LTE, while WiFi or Ethernet is the active link. If WiFi is connected but has no
+  internet, video does not move to LTE.
+
+SSH and the web pages keep working. This also blocks other UDP on the blocked interface, such as a VPN. Other
+traffic is not blocked and follows the preferred route. The rules are IPv4 only. Set `link.block_media_on_lte`
+to false to turn off blocking in every mode.
+
+## Link test
+Run it from the agent page (port 8090). It needs LTE present and idle, and AUTO or LTE mode.
+
+- **Signal check** (about 15 s, almost no data): RSRP, RSRQ, band and idle ping. Give it a label such as
+  "upstairs window" to compare positions.
+- **Full test** (up to about 3 minutes): also uploads at rising rates with CAKE set to each, pinging as it goes,
+  and stops at the first rate where ping climbs. It suggests a CAKE rate (90% of the best passing rate) and a
+  video bitrate (60% of that). It can use up to about 17 MB on a fast link, much less on a weak one.
+  Control and video over LTE are disturbed while it runs, so keep the vehicle still and disarmed.
+
+Results are estimates from one place and time. Nothing is changed until you choose to: **CAKE** can be fixed at a
+rate or left automatic (from the last speed test), and the video suggestion only fills in the agent's LTE fields.
+Signal readings need a Quectel modem on `lte.modem_at_port`. Settings are under `linktest` in the config.
 
 ## Setup hotspot and WiFi page
 No WiFi connection for `grace_seconds` (150) -> hotspot `<hostname>-setup`, using
