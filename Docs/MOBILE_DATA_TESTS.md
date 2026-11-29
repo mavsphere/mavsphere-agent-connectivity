@@ -58,8 +58,8 @@ While video is playing:
     snap > /tmp/a; sleep 10; snap > /tmp/b
     join /tmp/a /tmp/b | awk '{print $1, int(($3-$2)*8/10000), "kbit/s"}'
 
-In AUTO with WiFi up, nearly all of it should be on `wlan0`. In LTE mode with WiFi still up, video may still
-use WiFi, so only trust LTE results taken with WiFi off or out of range.
+In AUTO with WiFi up, nearly all of it should be on `wlan0`. In LTE mode, even with WiFi still up, nearly all of
+it should be on the LTE interface (`enx...`).
 
 ## Afterwards: collect the logs
 Back on WiFi (adjust the start time):

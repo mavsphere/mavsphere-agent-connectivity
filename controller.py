@@ -10,7 +10,7 @@
   Credentials go to hotspot.json (mode 0600), never to state.json.
 
 It also applies the link mode (auto / wifi / lte) and shapes the LTE uplink with CAKE
-(see shaper.py), and keeps the agent's video off LTE while WiFi or Ethernet is active.
+(see shaper.py), and keeps the agent's video on the intended link (LTE only in lte mode).
 It talks only to NetworkManager, tc and iptables.
 """
 import json
@@ -362,7 +362,7 @@ def step(cfg, hotspot, now=None, link=None, shaper=None, stats=None, watcher=Non
         lte_if = next((l["iface"] for l in state["links"] if l["label"] == "LTE"), None)
         state.setdefault("lte", {}).update(stats.step(now, lte_if))
     if guard is not None:       # before the watcher, so rules are right when the agent restarts
-        guard.step(state["links"], state["egress"]["label"])
+        guard.step(state["links"], state["egress"]["label"], mode)
     if watcher is not None:
         watcher.step(now, state["egress"]["iface"], state["egress"]["label"], mode)
         state["agent"] = watcher.info()

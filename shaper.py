@@ -84,12 +84,17 @@ class LinkMode:
 
 
 class MediaGuard:
-    """Keeps the agent's video off LTE while WiFi or Ethernet is the active link.
+    """Keeps the agent's video on the intended link.
 
-    WebRTC tries every network interface and can choose LTE even though its route has a
-    higher metric. While another link is active, this drops outgoing UDP (except DNS, DHCP
-    and NTP) and TURN-over-TCP on the LTE interface. The rules live in their own iptables
-    chain and are removed as soon as LTE carries traffic, so fallback keeps working.
+    WebRTC tries every network interface and can choose one even though its route has a
+    higher metric. So this drops outgoing UDP (except name lookup, DHCP and NTP) and
+    TURN-over-TCP on the interfaces that must not carry video:
+
+    * lte mode: WiFi and Ethernet, always. If LTE cannot connect there is no video.
+    * otherwise: LTE, while WiFi or Ethernet is the active link.
+
+    SSH and the web pages are TCP and are not affected. The rules live in their own
+    iptables chain.
     """
 
     CHAIN = "MAVSPHERE-MEDIA"
@@ -97,22 +102,31 @@ class MediaGuard:
     def __init__(self, cfg, runner=run_rc):
         self.enabled = cfg["link"].get("block_media_on_lte", True)
         self.run = runner
-        self.applied = None             # interfaces blocked; None = not yet known
+        self.applied = None             # (iface, label) blocked; None = not yet known
         self.failed = False
 
     def _ipt(self, *args):
         return self.run("iptables", "-w", "5", *args)
 
-    def _rules(self, iface):
+    def _rules(self, iface, label):
+        keep = "53,67,123"
+        if label != "LTE":
+            keep += ",5353"                 # .local name lookup on the home network
         return (
-            ("-o", iface, "-p", "udp", "-m", "multiport", "!", "--dports", "53,67,123", "-j", "DROP"),
+            ("-o", iface, "-p", "udp", "-m", "multiport", "!", "--dports", keep, "-j", "DROP"),
             ("-o", iface, "-p", "tcp", "-m", "multiport", "--dports", "3478,5349", "-j", "DROP"),
         )
 
-    def step(self, links, egress_label):
+    def step(self, links, egress_label, mode="auto"):
         want = ()
-        if self.enabled and egress_label in ("WiFi", "Eth"):
-            want = tuple(sorted(l["iface"] for l in links if l["label"] == "LTE"))
+        if self.enabled:
+            if mode == "lte":
+                block = ("WiFi", "Eth")
+            elif egress_label in ("WiFi", "Eth"):
+                block = ("LTE",)
+            else:
+                block = ()
+            want = tuple(sorted((l["iface"], l["label"]) for l in links if l["label"] in block))
         if want == self.applied and (not want or self._ipt("-C", "OUTPUT", "-j", self.CHAIN)[0] == 0):
             return
         if not want:
@@ -120,18 +134,18 @@ class MediaGuard:
             return
         self._ipt("-N", self.CHAIN)                     # fails harmlessly if it exists
         results = [self._ipt("-F", self.CHAIN)]
-        results += [self._ipt("-A", self.CHAIN, *rule) for i in want for rule in self._rules(i)]
+        results += [self._ipt("-A", self.CHAIN, *rule) for w in want for rule in self._rules(*w)]
         if self._ipt("-C", "OUTPUT", "-j", self.CHAIN)[0] != 0:
             results.append(self._ipt("-I", "OUTPUT", "1", "-j", self.CHAIN))
         errors = [out.strip() for rc, out in results if rc != 0]
         if errors:
             self.applied = None                         # try again on the next loop
             if not self.failed:
-                log(f"[media] could not block video on LTE: {errors[0][:200]}")
+                log(f"[media] could not block video: {errors[0][:200]}")
             self.failed = True
             return
         self.applied, self.failed = want, False
-        log(f"[media] {egress_label} is active: video blocked on {', '.join(want)}")
+        log(f"[media] mode={mode}: video blocked on {', '.join(i for i, _ in want)}")
 
     def clear(self):
         """Remove our rules, including any left behind by an earlier run."""
@@ -142,7 +156,7 @@ class MediaGuard:
         self._ipt("-X", self.CHAIN)
         self.applied = ()
         if was:
-            log("[media] video allowed on LTE again")
+            log("[media] video block removed")
 
 
 class Shaper:
