@@ -46,6 +46,21 @@
     "modem_at_port": "/dev/ttyUSB2",
     "signal_poll_seconds": 20
   },
+  "linktest": {
+    "ping_host": "1.1.1.1",
+    "rates_kbit": [100, 150, 200, 300, 450, 700, 1000, 1500, 2500, 4000],
+    "step_seconds": 12,
+    "warmup_seconds": 3,
+    "radio_samples": 5,
+    "idle_pings": 10,
+    "max_idle_ms": 1500,
+    "extra_ms": 300,
+    "max_loss_pct": 20,
+    "drain_seconds": 60,
+    "busy_kbit": 60,
+    "headroom": 0.9,
+    "video_share": 0.6
+  },
   "hotspot": {
     "enabled": true,
     "grace_seconds": 150,

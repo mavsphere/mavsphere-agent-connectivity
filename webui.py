@@ -80,19 +80,23 @@ def fmt_kbps(v):
     return f"{v / 1000:.1f} Mbit/s" if v >= 1000 else f"{v} kbit/s"
 
 
-def lte_hint(state):
+def lte_hint(state, test=None):
     """Small public summary for the agent's UI."""
     lte = (state or {}).get("lte") or {}
+    rec, at = lte.get("recommended_video_kbps"), lte.get("measured_at")
+    if test and test.get("recommend") and test["started"] > (at or 0):     # a newer full link test wins
+        rec, at = test["recommend"]["video_kbps"], test["started"]
     return {"egress": ((state or {}).get("egress") or {}).get("label"),
             "mode": (state or {}).get("link_mode", "auto"),
             "upload_kbps": lte.get("upload_kbps"),
-            "recommended_video_kbps": lte.get("recommended_video_kbps"),
-            "measured_at": lte.get("measured_at")}
+            "recommended_video_kbps": rec,
+            "measured_at": at}
 
 
 class WebUI:
-    def __init__(self, cfg, hotspot, get_state):
+    def __init__(self, cfg, hotspot, get_state, tester=None):
         self.cfg, self.hotspot, self.get_state = cfg, hotspot, get_state
+        self.tester = tester
         self.u = cfg["ui"]
         self.password = ensure_password()
         self.sessions = {}
@@ -216,6 +220,24 @@ class WebUI:
 <p><small>If joining works, the device may get a new address; check the screen on the device.</small></p>"""
         return page("WiFi", body)
 
+    # ---- link test, for the agent page --------------------------------
+    def linktest_action(self, body):
+        """Returns (status, reply)."""
+        action = body.get("action")
+        if action == "start":
+            why = self.tester.start(body.get("kind"), body.get("label", ""))
+            return (409, {"error": why}) if why else (202, {"ok": True})
+        if action == "cancel":
+            self.tester.stop()
+            return 202, {"ok": True}
+        if action == "cake":
+            kbit = body.get("kbit")
+            if kbit is not None and (type(kbit) is not int or not 80 <= kbit <= 100000):
+                return 400, {"error": "CAKE rate must be 80 to 100000 kbit/s, or automatic."}
+            cc.write_cake_setting(kbit)
+            return 202, {"ok": True}
+        return 400, {"error": "Unknown action."}
+
     # ---- server ------------------------------------------------------
     def _handler(self):
         ui = self
@@ -274,7 +296,12 @@ class WebUI:
                 if u.path == "/api/lte-hint":
                     if self.client_address[0] not in ("127.0.0.1", "::1"):
                         return self._send(403, "{}", "application/json")
-                    return self._send(200, json.dumps(lte_hint(ui.get_state())), "application/json")
+                    test = ui.tester.latest_full() if ui.tester else None
+                    return self._send(200, json.dumps(lte_hint(ui.get_state(), test)), "application/json")
+                if u.path == "/api/linktest" and ui.tester:
+                    if self.client_address[0] not in ("127.0.0.1", "::1"):
+                        return self._send(403, "{}", "application/json")
+                    return self._send(200, json.dumps(ui.tester.info()), "application/json")
                 if u.path == "/login":
                     return self._send(200, ui.login_page())
                 if not self._authed():
@@ -300,6 +327,20 @@ class WebUI:
                         return self._send(403, "{}", "application/json")
                     cc.add_request("shutdown")
                     return self._send(202, '{"ok":true}', "application/json")
+                if path == "/api/linktest" and ui.tester:
+                    # Same protection as shutdown: only the agent on this Pi.
+                    if (self.client_address[0] not in ("127.0.0.1", "::1") or self.headers.get("Origin")
+                            or self.headers.get("X-MavSphere-Action") != "linktest"):
+                        return self._send(403, "{}", "application/json")
+                    try:
+                        n = int(self.headers.get("Content-Length") or 0)
+                        body = json.loads(self.rfile.read(n)) if 0 < n <= 1024 else None
+                    except ValueError:
+                        body = None
+                    if not isinstance(body, dict):
+                        return self._send(400, '{"error":"bad request"}', "application/json")
+                    code, reply = ui.linktest_action(body)
+                    return self._send(code, json.dumps(reply), "application/json")
                 if not self._origin_ok():
                     return self._send(403, page("Refused", "<h1>Refused</h1>"))
                 form = self._form()

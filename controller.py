@@ -28,6 +28,7 @@ from conn_common import (SECRETS_FILE, STATE_DIR, STATE_FILE, label_for,
 from portal import Portal
 from egress import EgressWatcher
 from modem import LteStats
+from linktest import LinkTester
 from shaper import LinkMode, MediaGuard, Shaper, read_mode
 from webui import WebUI
 
@@ -378,15 +379,17 @@ def main():
     link, shaper = LinkMode(cfg), Shaper(cfg)
     stats, watcher = LteStats(cfg), EgressWatcher(cfg)
     guard = MediaGuard(cfg)
+    tester = LinkTester(cfg, shaper, lambda: LATEST["state"])
     if cfg["ui"]["enabled"]:
         try:
-            WebUI(cfg, hotspot, lambda: LATEST["state"]).start()
+            WebUI(cfg, hotspot, lambda: LATEST["state"], tester).start()
         except OSError as e:
             log(f"[ui] cannot listen on port {cfg['ui']['port']}: {e}")
     # Never come up in hotspot mode just because a stale profile survived a reboot.
     hotspot.stop(reconnect=False)
 
     def shutdown(*_):
+        tester.stop()
         shaper.clear()
         guard.clear()
         hotspot.stop()

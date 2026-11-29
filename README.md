@@ -146,6 +146,20 @@ SSH and the web pages keep working. This also blocks other UDP on the blocked in
 traffic is not blocked and follows the preferred route. The rules are IPv4 only. Set `link.block_media_on_lte`
 to false to turn off blocking in every mode.
 
+## Link test
+Run it from the agent page (port 8090). It needs LTE present and idle, and AUTO or LTE mode.
+
+- **Signal check** (about 15 s, almost no data): RSRP, RSRQ, band and idle ping. Give it a label such as
+  "upstairs window" to compare positions.
+- **Full test** (up to about 3 minutes): also uploads at rising rates with CAKE set to each, pinging as it goes,
+  and stops at the first rate where ping climbs. It suggests a CAKE rate (90% of the best passing rate) and a
+  video bitrate (60% of that). It can use up to about 17 MB on a fast link, much less on a weak one.
+  Control and video over LTE are disturbed while it runs, so keep the vehicle still and disarmed.
+
+Results are estimates from one place and time. Nothing is changed until you choose to: **CAKE** can be fixed at a
+rate or left automatic (from the last speed test), and the video suggestion only fills in the agent's LTE fields.
+Signal readings need a Quectel modem on `lte.modem_at_port`. Settings are under `linktest` in the config.
+
 ## Setup hotspot and WiFi page
 No WiFi connection for `grace_seconds` (150) -> hotspot `<hostname>-setup`, using
 `hotspot.password` (see [Hotspot password](#hotspot-password)). The TFT alternates between normal status and the SSID /

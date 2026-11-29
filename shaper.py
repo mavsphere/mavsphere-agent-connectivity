@@ -176,6 +176,7 @@ class Shaper:
         self.tx_kbit = 0.0
         self.shape_status = "off"
         self.module_ok = None
+        self.hold = False               # set while a link test is driving CAKE itself
 
     # ---- measurement -------------------------------------------------
     def _today(self):
@@ -287,6 +288,10 @@ class Shaper:
 
     # ---- shaping -----------------------------------------------------
     def kbit(self):
+        fixed = cc.read_cake_setting()
+        return fixed if fixed is not None else self.auto_kbit()
+
+    def auto_kbit(self):
         sh = self.sh
         up = self.speed.get("upload_kbps")
         v = up * sh["share"] if up else sh["fallback_kbit"]
@@ -306,7 +311,8 @@ class Shaper:
             return                                    # test in progress: leave the qdisc alone
         want = self.kbit()
         cur = self.applied
-        if cur and cur[0] == iface and abs(cur[1] - want) <= cur[1] * 0.1:
+        slack = 0 if cc.read_cake_setting() is not None else 0.1   # a rate set by hand is exact
+        if cur and cur[0] == iface and abs(cur[1] - want) <= cur[1] * slack:
             if now - self.last_check < 60:
                 return
             self.last_check = now
@@ -342,6 +348,8 @@ class Shaper:
         iface = lte["iface"]
         active = egress_iface == iface
         self._sample_tx(iface, now)
+        if self.hold:                                 # a link test is using the link
+            return self.info(iface, active)
         if self.sh["enabled"] and (active or self.sh["when"] == "up"):
             self.apply(iface, now)                    # set a sensible rate before testing
         elif self.applied:
@@ -363,6 +371,7 @@ class Shaper:
             "measured_at": self.speed.get("measured_at"),
             "test": self.test_state,
             "shaping": {"status": self.shape_status if iface else "off",
+                        "setting": cc.read_cake_setting(),
                         "kbit": self.applied[1] if self.applied else None},
             "recommended_video_kbps": int(up * self.cfg["lte"]["video_share"]) if up else None,
         }
